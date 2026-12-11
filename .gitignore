@@ -5,3 +5,6 @@ __pycache__/
 .DS_Store
 # Personliga engångsskript för specifika videor
 bygg_*_rapport.py
+bygg_tpt_*.py
+# Instruktion med personliga sökvägar
+visuellt/instruktion.md

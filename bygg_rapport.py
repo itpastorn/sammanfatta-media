@@ -37,8 +37,9 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 FONT = "IBM Plex Sans"
-LEFT_QUOTE = "“"   # "
-RIGHT_QUOTE = "”"  # "
+# Typografiska citattecken per språk: (inledande, avslutande).
+# Svensk typografi har ” på båda sidor; engelsk har “ och ”.
+CITATTECKEN = {"svenska": ("”", "”"), "engelska": ("“", "”")}
 
 
 # -----------------------------------------------------------------------------
@@ -196,33 +197,51 @@ def add_table(doc: Document, huvud: list[str] | None, rader: list[list[str]]) ->
 # -----------------------------------------------------------------------------
 
 def _convert_quotes_in_run(text: str, state: dict) -> str:
-    """Par-baserad konvertering av raka " till smart quotes."""
+    """Par-baserad konvertering av raka " till typografiska citattecken.
+
+    Språket styrs av state["sprak"] (standard svenska).
+    """
+    left, right = CITATTECKEN[state.get("sprak", "svenska")]
     out = []
     for c in text:
         if c == '"':
             if state["open"]:
-                out.append(RIGHT_QUOTE)
+                out.append(right)
                 state["open"] = False
             else:
-                out.append(LEFT_QUOTE)
+                out.append(left)
                 state["open"] = True
         else:
             out.append(c)
     return "".join(out)
 
 
-def apply_smart_quotes(doc: Document) -> dict:
-    """Konvertera alla raka " till typografiska. Returnerar slut-state för debug."""
-    state = {"open": False}
+def _convert_quotes_in_paragraph(p, state: dict) -> None:
+    """Byt citattecken direkt i styckets textnoder (<w:t>).
+
+    Sätt aldrig run.text här: den skriver om hela runnen och raderar allt
+    som inte är text, till exempel inbäddade bilder (<w:drawing>).
+    """
+    for run in p.runs:
+        for t in run._r.iter(qn("w:t")):
+            if t.text and '"' in t.text:
+                t.text = _convert_quotes_in_run(t.text, state)
+
+
+def apply_smart_quotes(doc: Document, sprak: str = "svenska") -> dict:
+    """Konvertera alla raka " till typografiska. Returnerar slut-state för debug.
+
+    Rör bara textnoder, så bilder, tabbar och radbrytningar i samma run blir kvar.
+    sprak: "svenska" (”…”, standard) eller "engelska" (“…”).
+    """
+    state = {"open": False, "sprak": sprak}
     for p in doc.paragraphs:
-        for run in p.runs:
-            run.text = _convert_quotes_in_run(run.text, state)
+        _convert_quotes_in_paragraph(p, state)
     for table in doc.tables:
         for row in table.rows:
             for cell in row.cells:
                 for p in cell.paragraphs:
-                    for run in p.runs:
-                        run.text = _convert_quotes_in_run(run.text, state)
+                    _convert_quotes_in_paragraph(p, state)
     return state
 
 
@@ -275,6 +294,7 @@ def bygg_rapport(data: dict, output_path: str | Path) -> Path:
     Förväntad datastruktur:
         {
             "titel": "Rapportens huvudrubrik",
+            "sprak": "svenska",            # frivilligt; "engelska" ger “…”
             "metadata": [("Källa: ", "..."), ("URL: ", "..."), ...],
             "sektioner": [
                 {
@@ -350,7 +370,7 @@ def bygg_rapport(data: dict, output_path: str | Path) -> Path:
 
     # Post-processorer
     doc2 = Document(str(output_path))
-    state = apply_smart_quotes(doc2)
+    state = apply_smart_quotes(doc2, data.get("sprak", "svenska"))
     doc2.save(str(output_path))
     if state["open"]:
         print("VARNING: obalanserade citattecken (oddat antal \").", file=sys.stderr)

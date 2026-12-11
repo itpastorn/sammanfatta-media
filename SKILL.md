@@ -369,7 +369,8 @@ Gäller alla rapporter på svenska — alltid, utan att fråga. Genomgången gö
 - **Engelska fraser inbäddade i svensk löptext** → översätt eller markera tydligt
 - **Grammatikfel i genus och numerus** (*ett sträckt hand* → *en sträckt hand*; *ett uppgor* → *en uppgörelse*)
 - **Oidiomatiska metaforer**
-- **Raka citattecken** → typografiska (hanteras av bygg_rapport automatiskt i docx)
+- **Raka citattecken** → typografiska (hanteras av bygg_rapport automatiskt i docx). Svensk form ”…” som standard; för en engelskspråkig rapport, sätt `"sprak": "engelska"` i data, så blir det “…”.
+- **Rapport med bilder:** skriv rapporten i Markdown med bildrader `![Bildtext](relativ/sökväg.jpg)` och bygg Word med `md-till-docx-bilder.py rapport.md rapport.docx` (bilderna 15 cm breda, bildtext kursiv 9 pt). Samma skript fungerar för Markdown + Word utan bilder: `*kursiv*` och `**fet**` inne i text blir riktig formatering, så boktitlar behåller kursiven.
 - **Faktafel i ordagranna citat** → dubbelkolla mot transkriptet
 - **YAML-nyckelnamn** → ska ha svenska bokstäver i .md-rapporter
 

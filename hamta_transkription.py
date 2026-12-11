@@ -94,15 +94,15 @@ def get_metadata(url: str) -> dict | None:
         '--no-warnings', '--no-playlist',
         url,
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
     # Bot-detection: försök med cookies om vi fick 403 eller "Sign in"
     if result.returncode != 0 and ('Sign in' in result.stderr or '403' in result.stderr):
         result = subprocess.run(cmd + ['--cookies-from-browser', 'firefox'],
-                                capture_output=True, text=True, timeout=60)
+                                capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
     # 429/n-challenge/format-fel: försök med android-klienten
     if result.returncode != 0 and _needs_android_fallback(result.stderr):
         result = subprocess.run(cmd + ANDROID_CLIENT,
-                                capture_output=True, text=True, timeout=60)
+                                capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
     if result.returncode != 0:
         print(f"yt-dlp metadata-fel: {result.stderr.strip()}", file=sys.stderr)
         return None
@@ -140,7 +140,7 @@ def fetch_captions(url: str, out_dir: str, langs: list[str]) -> tuple[Path | Non
     ]:
         # Snabbvägen: begär alla koder i ett anrop.
         cmd = bygg(write_flag, ','.join(koder))
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
 
         vald = _valj_vtt(out_dir, pattern, langs)
         if vald:
@@ -149,7 +149,7 @@ def fetch_captions(url: str, out_dir: str, langs: list[str]) -> tuple[Path | Non
         # Bot-detection: försök med cookies om vi fick 403 eller "Sign in"
         if 'Sign in' in result.stderr or '403' in result.stderr:
             subprocess.run(cmd + ['--cookies-from-browser', 'firefox'],
-                           capture_output=True, text=True, timeout=120)
+                           capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
             vald = _valj_vtt(out_dir, pattern, langs)
             if vald:
                 return vald, f'{source_label}+cookies'
@@ -157,7 +157,7 @@ def fetch_captions(url: str, out_dir: str, langs: list[str]) -> tuple[Path | Non
         # 429/n-challenge/format-fel: försök med android-klienten
         if _needs_android_fallback(result.stderr):
             subprocess.run(cmd + ANDROID_CLIENT,
-                           capture_output=True, text=True, timeout=120)
+                           capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
             vald = _valj_vtt(out_dir, pattern, langs)
             if vald:
                 return vald, f'{source_label}+android'
@@ -170,13 +170,13 @@ def fetch_captions(url: str, out_dir: str, langs: list[str]) -> tuple[Path | Non
         if _lonar_omforsok_per_sprak(result.stderr):
             for kod in koder:
                 ensam = subprocess.run(bygg(write_flag, kod),
-                                       capture_output=True, text=True, timeout=120)
+                                       capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
                 vald = _valj_vtt(out_dir, pattern, langs)
                 if vald:
                     return vald, f'{source_label}+enskilt'
                 if _needs_android_fallback(ensam.stderr):
                     subprocess.run(bygg(write_flag, kod) + ANDROID_CLIENT,
-                                   capture_output=True, text=True, timeout=120)
+                                   capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
                     vald = _valj_vtt(out_dir, pattern, langs)
                     if vald:
                         return vald, f'{source_label}+enskilt+android'
