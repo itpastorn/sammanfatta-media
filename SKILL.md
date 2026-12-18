@@ -272,7 +272,7 @@ Vanliga substantiv normaliseras inte. Rena hörfel utan egennamnskaraktär (*hel
 ```
 
 4. Kör först med `--torrkorning` och läs träfflistan. Kör sedan skarpt mot den sparade transkriptionen. Skriptet skriver över filen i `transcripts_dir` — det är den arkiverade, sökbara versionen som ska bära annoteringarna.
-5. Kontrollera utskriften. Skriptet redovisar antal infogningar per post och varnar för poster utan träff. En post utan träff betyder oftast felstavad sökterm i mappningen eller att en längre post redan konsumerat förekomsten.
+5. Kontrollera utskriften. Skriptet redovisar antal nya infogningar per post, och inom parentes hur många förekomster som redan var annoterade. Det varnar bara för poster som varken gav en ny infogning eller hittade en redan annoterad förekomst. En sådan post betyder oftast felstavad sökterm i mappningen eller att en längre post redan konsumerat förekomsten. Vid en omkörning på en redan annoterad fil ska alltså 0 nya infogningar och ingen varning visas.
 6. **Läs igenom de infogade annoteringarna i sitt sammanhang** innan du går vidare. Falska träffar upptäcks bara så.
 
 **Skriptets egenskaper:** skiftlägesokänslig matchning med bevarat originalskiftläge (undertexter växlar ofta till VERSALER), längsta felstavningen först, engelsk genitiv hanterad, och idempotent — en omkörning bygger inte på fler hakparenteser. Mellanslag i en post matchar godtyckligt blanktecken, inklusive radbrytning, `&nbsp;` och inskjuten tidsstämpel, eftersom textningen bryter namn mitt itu: `Allen (00:15:50) Dedio` är samma namn som `Allen Dedio`.

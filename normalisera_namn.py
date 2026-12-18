@@ -40,7 +40,14 @@ Egenskaper:
     - Längsta felstavningen matchas först, så att "Brad Zadznney" hanteras
       före ett eventuellt ensamt "Zadznney".
     - Idempotent: en redan annoterad förekomst annoteras inte igen, så
-      skriptet kan köras om utan att bygga på hakparenteser.
+      skriptet kan köras om utan att bygga på hakparenteser. Två regler
+      gör detta möjligt även när rätt form innehåller felstavningen
+      ("Hunter [Harold D. Hunter]"):
+        * text inom hakparentes matchas aldrig, varken i egna annoteringar
+          eller i textningens egna ("[Music]", "[Applause]");
+        * en förekomst som redan följs av sin egen hakparentes, med eller
+          utan frågetecken, hoppas över. En annan hakparentes direkt efter
+          ("Hunter [Music]") hindrar däremot inte annoteringen.
     - Engelsk genitiv ("Pchesca's") matchas och annoteras efter namnet.
 """
 
@@ -83,8 +90,13 @@ def _etikett(post: dict) -> str:
     return f" [{post['ratt']} ?]" if post.get("osaker") else f" [{post['ratt']}]"
 
 
-def normalisera(text: str, mappning: list[dict]) -> tuple[str, dict[str, int]]:
-    """Infoga hakparenteser med rätt stavning. Returnerar (text, antal per post).
+def normalisera(text: str, mappning: list[dict]
+                ) -> tuple[str, dict[str, int], dict[str, int]]:
+    """Infoga hakparenteser med rätt stavning.
+
+    Returnerar (text, nya infogningar per post, redan annoterade förekomster
+    per post). Den sista räkningen skiljer en post vars förekomster redan är
+    klara från en post som verkligen saknar träff i texten.
 
     Alla poster matchas i ett enda svep med en alternation ordnad längsta
     felstavningen först. Att i stället köra en post i taget vore fel: en kort
@@ -94,24 +106,40 @@ def normalisera(text: str, mappning: list[dict]) -> tuple[str, dict[str, int]]:
     varje position bara konsumeras en gång, och den längsta grenen vinner."""
     poster = sorted(mappning, key=lambda p: len(p["fel"]), reverse=True)
     antal: dict[str, int] = {p["fel"]: 0 for p in poster}
+    redan: dict[str, int] = {p["fel"]: 0 for p in poster}
 
-    grenar = [
+    # Första grenen fångar hela hakparenteser och lämnar dem orörda. Eftersom
+    # svepet går från vänster till höger når det "[" innan det når något ord
+    # inuti, så text i en hakparentes kan aldrig matchas av en felstavning.
+    # Utan detta hittade en omkörning "Hunter" inuti "[Harold D. Hunter]" och
+    # byggde "Hunter [Harold D. Hunter [Harold D. Hunter]]".
+    grenar = [r"(?P<hak>\[[^\[\]\n]*\])"] + [
         f"(?P<p{i}>{_bygg_monster(p['fel'], bool(p.get('skiftlagesberoende', False)))})"
         for i, p in enumerate(poster)
     ]
     monster = re.compile("|".join(grenar))
 
+    # Postens egen hakparentes, med eller utan frågetecken, så att en post
+    # som bytt osaker-status mellan körningarna inte heller staplas.
+    egen_hak = [
+        re.compile(r"\s*\[\s*" + re.escape(p["ratt"]) + r"(?:\s*\?)?\s*\]")
+        for p in poster
+    ]
+
     def ersatt(m: re.Match) -> str:
-        post = poster[int(m.lastgroup[1:])]
-        etikett = _etikett(post)
-        # Redan annoterad? Lämna orörd, så att en omkörning inte staplar
-        # hakparenteser.
-        if re.match(r"\s*\[", text[m.end():m.end() + len(etikett) + 4]):
+        if m.lastgroup == "hak":
+            return m.group(0)
+        i = int(m.lastgroup[1:])
+        post = poster[i]
+        # Redan annoterad med sin egen hakparentes? Lämna orörd. Andra
+        # hakparenteser ("Hunter [Music]") hindrar inte annoteringen.
+        if egen_hak[i].match(text, m.end()):
+            redan[post["fel"]] += 1
             return m.group(0)
         antal[post["fel"]] += 1
-        return m.group(0) + etikett
+        return m.group(0) + _etikett(post)
 
-    return monster.sub(ersatt, text), antal
+    return monster.sub(ersatt, text), antal, redan
 
 
 def main() -> int:
@@ -143,16 +171,27 @@ def main() -> int:
             return 1
 
     text = args.transkript.read_text(encoding="utf-8")
-    ny_text, antal = normalisera(text, mappning)
+    ny_text, antal, redan = normalisera(text, mappning)
 
     totalt = sum(antal.values())
-    utan_traff = [f for f, n in antal.items() if n == 0]
+    totalt_redan = sum(redan.values())
+    # Bara poster som varken gav en ny infogning eller hittade en redan
+    # annoterad förekomst saknar verkligen träff. Vid en omkörning är alla
+    # förekomster redan klara, och det är inget att varna för.
+    utan_traff = [f for f in antal if antal[f] == 0 and redan[f] == 0]
 
     for post in sorted(mappning, key=lambda p: p["fel"].lower()):
         fel = post["fel"]
         markor = " ?" if post.get("osaker") else ""
-        print(f"  {antal[fel]:4d}  {fel} -> {post['ratt']}{markor}")
-    print(f"\nTotalt {totalt} infogningar från {len(mappning)} poster.")
+        klara = (f"  ({redan[fel]} redan annoterad{'' if redan[fel] == 1 else 'e'})"
+                 if redan[fel] else "")
+        print(f"  {antal[fel]:4d}  {fel} -> {post['ratt']}{markor}{klara}")
+    poster_ord = "post" if len(mappning) == 1 else "poster"
+    print(f"\nTotalt {totalt} nya infogningar från {len(mappning)} {poster_ord}.")
+    if totalt_redan == 1:
+        print("1 förekomst var redan annoterad och lämnades orörd.")
+    elif totalt_redan:
+        print(f"{totalt_redan} förekomster var redan annoterade och lämnades orörda.")
 
     if utan_traff:
         print(f"VARNING: utan träff i texten: {', '.join(utan_traff)}", file=sys.stderr)
